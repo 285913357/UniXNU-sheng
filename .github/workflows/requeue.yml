@@ -1,0 +1,27 @@
+name: requeue-macos-lab
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  requeue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Re-dispatch idle branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for b in arm64-intel15 arm64-b2 arm64-retry arm64-b3 arm64-b4; do
+            n=$(gh run list -w macos-lab.yml -b "$b" -L 1 --json status -q '.[0].status' || true)
+            if [ "$n" = "completed" ] || [ -z "$n" ]; then
+              gh workflow enable macos-lab.yml || true
+              gh workflow run macos-lab.yml --ref "$b" -f page_size=16k -f ram=8gb -f root_storage=true
+              echo "dispatched $b"
+            fi
+          done
